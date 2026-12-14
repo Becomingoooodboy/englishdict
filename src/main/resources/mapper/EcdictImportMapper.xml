@@ -1,0 +1,191 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.englishdict.importer.EcdictImportMapper">
+    <select id="findSourceId" resultType="java.lang.Long">
+        SELECT id
+        FROM dictionary_source
+        WHERE name = #{name}
+        ORDER BY id
+        LIMIT 1
+    </select>
+
+    <insert id="insertSource">
+        INSERT INTO dictionary_source (
+            id, name, source_url, license_name, license_url, attribution, cache_policy
+        ) VALUES (
+            #{id}, #{name}, #{sourceUrl}, #{licenseName}, #{licenseUrl}, #{attribution}, #{cachePolicy}
+        )
+    </insert>
+
+    <select id="findBatch" resultType="com.englishdict.importer.EcdictImportMapper$BatchRow">
+        SELECT id AS id,
+               status AS status
+        FROM import_batch
+        WHERE source_id = #{sourceId}
+          AND source_version = #{sourceVersion}
+        LIMIT 1
+    </select>
+
+    <insert id="insertBatch">
+        INSERT INTO import_batch (
+            id, source_id, source_version, checksum, status
+        ) VALUES (
+            #{id}, #{sourceId}, #{sourceVersion}, #{checksum}, #{status}
+        )
+    </insert>
+
+    <update id="updateBatchStatus">
+        UPDATE import_batch
+        SET status = #{status}
+        WHERE id = #{id}
+    </update>
+
+    <select id="maxSourceId" resultType="long">
+        SELECT COALESCE(MAX(id), 0) FROM dictionary_source
+    </select>
+    <select id="maxBatchId" resultType="long">
+        SELECT COALESCE(MAX(id), 0) FROM import_batch
+    </select>
+    <select id="maxEntryId" resultType="long">
+        SELECT COALESCE(MAX(id), 0) FROM entry
+    </select>
+    <select id="maxPronunciationId" resultType="long">
+        SELECT COALESCE(MAX(id), 0) FROM pronunciation
+    </select>
+    <select id="maxSenseId" resultType="long">
+        SELECT COALESCE(MAX(id), 0) FROM sense
+    </select>
+    <select id="maxWordFormId" resultType="long">
+        SELECT COALESCE(MAX(id), 0) FROM word_form
+    </select>
+
+    <select id="existingWords" resultType="string">
+        SELECT normalized_headword
+        FROM entry
+        WHERE language = 'en'
+          AND normalized_headword IN
+          <foreach collection="words" item="word" open="(" separator="," close=")">
+              #{word}
+          </foreach>
+    </select>
+
+    <select id="existingEcdictEntries" resultType="com.englishdict.importer.EcdictImportMapper$EntryMatch">
+        SELECT id AS id,
+               normalized_headword AS normalizedHeadword,
+               entry_type AS entryType
+        FROM entry
+        WHERE language = 'en'
+          AND source_id = #{sourceId}
+          AND normalized_headword IN
+          <foreach collection="words" item="word" open="(" separator="," close=")">
+              #{word}
+          </foreach>
+    </select>
+
+    <select id="existingSenses" resultType="com.englishdict.importer.EcdictImportMapper$SenseMatch">
+        SELECT id AS id,
+               entry_id AS entryId,
+               sense_order AS senseOrder,
+               source_id AS sourceId
+        FROM sense
+        WHERE entry_id IN
+          <foreach collection="entryIds" item="entryId" open="(" separator="," close=")">
+              #{entryId}
+          </foreach>
+        ORDER BY entry_id, sense_order, id
+    </select>
+    <insert id="insertEntries">
+        INSERT INTO entry (
+            id, headword, normalized_headword, language, entry_type, status, source_id, import_batch_id
+        ) VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (
+                #{row.id}, #{row.headword}, #{row.normalizedHeadword}, 'en', #{row.entryType},
+                'ACTIVE', #{row.sourceId}, #{row.importBatchId}
+            )
+        </foreach>
+    </insert>
+
+    <insert id="insertPronunciations">
+        INSERT INTO pronunciation (
+            id, entry_id, accent, ipa, audio_url, audio_source_id, sort_order
+        ) VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (
+                #{row.id}, #{row.entryId}, #{row.accent}, #{row.ipa}, #{row.audioUrl},
+                #{row.audioSourceId}, #{row.sortOrder}
+            )
+        </foreach>
+    </insert>
+
+    <insert id="insertSenses">
+        INSERT INTO sense (
+            id, entry_id, part_of_speech, sense_order, gloss_zh, definition_en,
+            usage_label, source_id, source_ref
+        ) VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (
+                #{row.id}, #{row.entryId}, #{row.partOfSpeech}, #{row.senseOrder}, #{row.glossZh},
+                #{row.definitionEn}, #{row.usageLabel}, #{row.sourceId}, #{row.sourceRef}
+            )
+        </foreach>
+    </insert>
+
+    <update id="updateSenses">
+        UPDATE sense
+        SET part_of_speech = CASE id
+            <foreach collection="rows" item="row">
+                WHEN #{row.id} THEN #{row.partOfSpeech}
+            </foreach>
+            ELSE part_of_speech END,
+            gloss_zh = CASE id
+            <foreach collection="rows" item="row">
+                WHEN #{row.id} THEN #{row.glossZh}
+            </foreach>
+            ELSE gloss_zh END,
+            definition_en = CASE id
+            <foreach collection="rows" item="row">
+                WHEN #{row.id} THEN #{row.definitionEn}
+            </foreach>
+            ELSE definition_en END,
+            usage_label = CASE id
+            <foreach collection="rows" item="row">
+                WHEN #{row.id} THEN #{row.usageLabel}
+            </foreach>
+            ELSE usage_label END,
+            source_ref = CASE id
+            <foreach collection="rows" item="row">
+                WHEN #{row.id} THEN #{row.sourceRef}
+            </foreach>
+            ELSE source_ref END
+        WHERE id IN
+          <foreach collection="rows" item="row" open="(" separator="," close=")">
+              #{row.id}
+          </foreach>
+    </update>
+    <insert id="insertWordForms">
+        INSERT INTO word_form (
+            id, entry_id, form, normalized_form, form_type
+        ) VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (
+                #{row.id}, #{row.entryId}, #{row.form}, #{row.normalizedForm}, #{row.formType}
+            )
+        </foreach>
+    </insert>
+
+    <insert id="insertMetadata">
+        INSERT INTO entry_source_metadata (
+            entry_id, source_id, import_batch_id, pos_data, collins_rank, oxford_core,
+            tags, bnc_rank, frq_rank, detail_text
+        ) VALUES
+        <foreach collection="rows" item="row" separator=",">
+            (
+                #{row.entryId}, #{row.sourceId}, #{row.importBatchId}, #{row.posData},
+                #{row.collinsRank}, #{row.oxfordCore}, #{row.tags}, #{row.bncRank},
+                #{row.frqRank}, #{row.detailText}
+            )
+        </foreach>
+    </insert>
+</mapper>

@@ -1,0 +1,7 @@
+com\englishdict\importer\EcdictSenseRepairRunner.class
+com\englishdict\importer\EcdictImportMapper$SenseUpdate.class
+com\englishdict\importer\EcdictCsvImportService$RepairCounters.class
+com\englishdict\importer\EcdictCsvImportService$RepairResult.class
+com\englishdict\importer\EcdictImportMapper$SenseMatch.class
+com\englishdict\importer\EcdictCsvImportService$RepairSummary.class
+com\englishdict\importer\EcdictImportMapper$EntryMatch.class

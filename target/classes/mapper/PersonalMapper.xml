@@ -1,0 +1,83 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.englishdict.user.PersonalMapper">
+    <sql id="wordSummary">
+        SELECT e.id AS entryId,
+               e.headword AS headword,
+               (SELECT s.gloss_zh
+                FROM sense s
+                WHERE s.entry_id = e.id
+                ORDER BY s.sense_order
+                LIMIT 1) AS glossZh
+    </sql>
+
+    <select id="userId" resultType="java.lang.Long">
+        SELECT id
+        FROM app_user
+        WHERE login_name = #{loginName}
+          AND enabled = TRUE
+    </select>
+
+    <select id="activeEntryExists" resultType="int">
+        SELECT COUNT(*)
+        FROM entry
+        WHERE id = #{entryId}
+          AND status = 'ACTIVE'
+    </select>
+
+    <select id="favoriteExists" resultType="int">
+        SELECT COUNT(*)
+        FROM favorite
+        WHERE user_id = #{userId}
+          AND entry_id = #{entryId}
+    </select>
+
+    <insert id="addFavorite">
+        INSERT INTO favorite (
+            user_id, entry_id
+        ) VALUES (
+            #{userId}, #{entryId}
+        )
+        ON DUPLICATE KEY UPDATE
+            entry_id = entry_id
+    </insert>
+
+    <delete id="deleteFavorite">
+        DELETE FROM favorite
+        WHERE user_id = #{userId}
+          AND entry_id = #{entryId}
+    </delete>
+
+    <select id="favorites" resultType="com.englishdict.user.PersonalMapper$WordRow">
+        <include refid="wordSummary"/>,
+               f.created_at AS at
+        FROM favorite f
+        JOIN entry e ON e.id = f.entry_id
+        WHERE f.user_id = #{userId}
+          AND e.status = 'ACTIVE'
+        ORDER BY f.created_at DESC, e.id DESC
+    </select>
+
+    <select id="history" resultType="com.englishdict.user.PersonalMapper$WordRow">
+        <include refid="wordSummary"/>,
+               h.last_lookup_at AS at
+        FROM lookup_history h
+        JOIN entry e ON e.id = h.entry_id
+        WHERE h.user_id = #{userId}
+          AND e.status = 'ACTIVE'
+        ORDER BY h.last_lookup_at DESC, e.id DESC
+        LIMIT #{limit}
+    </select>
+
+    <insert id="recordLookup">
+        INSERT INTO lookup_history (
+            user_id, entry_id, last_lookup_at, lookup_count
+        ) VALUES (
+            #{userId}, #{entryId}, CURRENT_TIMESTAMP, 1
+        )
+        ON DUPLICATE KEY UPDATE
+            last_lookup_at = CURRENT_TIMESTAMP,
+            lookup_count = lookup_count + 1
+    </insert>
+</mapper>

@@ -1,0 +1,85 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN"
+        "https://mybatis.org/dtd/mybatis-3-mapper.dtd">
+<mapper namespace="com.englishdict.dictionary.DictionaryMapper">
+    <sql id="activeEntry">
+        e.status = 'ACTIVE'
+    </sql>
+
+    <select id="findEntryId" resultType="java.lang.Long">
+        SELECT e.id
+        FROM entry e
+        WHERE <include refid="activeEntry"/>
+          AND e.normalized_headword = #{normalized}
+        LIMIT 1
+    </select>
+
+    <select id="findFormEntryId" resultType="java.lang.Long">
+        SELECT e.id
+        FROM word_form f
+        JOIN entry e ON e.id = f.entry_id
+        WHERE <include refid="activeEntry"/>
+          AND f.normalized_form = #{normalized}
+        ORDER BY e.id
+        LIMIT 1
+    </select>
+
+    <select id="findEntry" resultType="com.englishdict.dictionary.DictionaryMapper$EntryRow">
+        SELECT e.id AS id,
+               e.headword AS headword,
+               ds.name AS sourceName,
+               ds.license_name AS licenseName
+        FROM entry e
+        JOIN dictionary_source ds ON ds.id = e.source_id
+        WHERE e.id = #{id}
+          AND <include refid="activeEntry"/>
+    </select>
+
+    <select id="suggestions" resultType="com.englishdict.dictionary.DictionaryMapper$SuggestionRow">
+        SELECT e.id AS entryId,
+               e.headword AS headword,
+               (SELECT s.gloss_zh
+                FROM sense s
+                WHERE s.entry_id = e.id
+                ORDER BY s.sense_order
+                LIMIT 1) AS glossZh
+        FROM entry e
+        WHERE <include refid="activeEntry"/>
+          AND e.normalized_headword LIKE CONCAT(#{normalized}, '%')
+        ORDER BY CASE WHEN e.normalized_headword = #{normalized} THEN 0 ELSE 1 END,
+                 CHAR_LENGTH(e.normalized_headword),
+                 e.normalized_headword
+        LIMIT #{limit}
+    </select>
+
+    <select id="pronunciations" resultType="com.englishdict.dictionary.DictionaryMapper$PronunciationRow">
+        SELECT p.accent AS accent,
+               p.ipa AS ipa,
+               p.audio_url AS audioUrl
+        FROM pronunciation p
+        WHERE p.entry_id = #{entryId}
+        ORDER BY p.sort_order, p.id
+    </select>
+
+    <select id="senses" resultType="com.englishdict.dictionary.DictionaryMapper$SenseRow">
+        SELECT s.id AS id,
+               s.part_of_speech AS partOfSpeech,
+               s.sense_order AS senseOrder,
+               s.gloss_zh AS glossZh,
+               s.definition_en AS definitionEn
+        FROM sense s
+        WHERE s.entry_id = #{entryId}
+        ORDER BY s.sense_order, s.id
+    </select>
+
+    <select id="examples" resultType="com.englishdict.dictionary.DictionaryMapper$ExampleRow">
+        SELECT x.sense_id AS senseId,
+               x.sentence_en AS sentenceEn,
+               x.translation_zh AS translationZh,
+               x.translation_kind AS translationKind
+        FROM example x
+        JOIN sense s ON s.id = x.sense_id
+        WHERE s.entry_id = #{entryId}
+        ORDER BY s.sense_order, x.sort_order, x.id
+    </select>
+</mapper>
